@@ -1,0 +1,45 @@
+services:
+  waf:
+    image: owasp/modsecurity-crs:nginx-alpine
+    container_name: nginx-waf
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+      - "8443:8443"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      BACKEND: "http://host.docker.internal:8000"
+      MODSEC_RULE_ENGINE: "On"
+      PARANOIA: "1"
+      ANOMALY_INBOUND: "5"
+      ANOMALY_OUTBOUND: "4"
+      MODSEC_AUDIT_ENGINE: "RelevantOnly"
+      MODSEC_AUDIT_LOG: "/dev/stdout"
+      SET_REAL_IP_FROM: "0.0.0.0/0"
+      REAL_IP_HEADER: "X-Forwarded-For"
+    volumes:
+      - ./conf/custom-rules.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf
+      - ./conf/vhosts.conf.template:/etc/nginx/templates/conf.d/vhosts.conf.template
+    networks:
+      - wafnet
+
+  waf-panel:
+    build: ./panel
+    container_name: nginx-waf-panel
+    restart: unless-stopped
+    ports:
+      - "8085:80"
+    environment:
+      WAF_CONTAINER: "nginx-waf"
+    volumes:
+      - ./conf:/data/conf
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - waf
+    networks:
+      - wafnet
+
+networks:
+  wafnet:
+    driver: bridge
